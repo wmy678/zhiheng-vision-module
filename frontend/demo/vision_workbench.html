@@ -42,6 +42,7 @@
   </form>
   <div class="panel" role="status" aria-live="polite">
     <p id="status">选取同一模态的两个文件后开始比对。</p>
+    <a id="local-workbench" href="http://127.0.0.1:8765/" hidden>打开本机比对工作台</a>
     <div class="muted" id="scope"></div>
     <div id="tags"></div>
   </div>
@@ -150,7 +151,12 @@
     el("run").disabled = true;
     el("status").textContent = "正在比对，请稍候…";
     try {
-      const response = await fetch("/api/vision/compare", {method:"POST",body});
+      let response;
+      try {
+        response = await fetch("/api/vision/compare", {method:"POST",body});
+      } catch {
+        throw Error("无法连接比对服务。请确认服务正在运行，再刷新本页重试。");
+      }
       const data = await response.json();
       if (!response.ok) throw Error(typeof data.detail === "string" ? data.detail : "请检查上传文件和检测模式。");
       render(data, body.get("query"), body.get("reference"));
@@ -158,6 +164,11 @@
       el("status").textContent = "检测失败。 " + error.message;
     } finally { el("run").disabled = false; }
   });
+  if (location.protocol === "file:") {
+    el("compare").hidden = true;
+    el("status").textContent = "当前打开的是本地 HTML 文件。请先启动比对服务，再从下方链接进入工作台。";
+    el("local-workbench").hidden = false;
+  }
   el("download").addEventListener("click", () => {
     const link = node("a");
     const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)], {type:"application/json"}));

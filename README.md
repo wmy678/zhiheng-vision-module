@@ -14,6 +14,8 @@ python backend/vision_cli.py serve --index backend/demo_workspace/delivery/index
 
 浏览器打开 `http://127.0.0.1:8765/`，接口文档在 `http://127.0.0.1:8765/docs`。演示脚本生成的所有素材位于 `backend/demo_workspace/delivery/`。
 
+保持启动服务的终端运行。如果网页显示「无法连接比对服务」，检查终端是否还在运行，并从上面的 HTTP 地址重新进入。直接双击 HTML 时，页面会提供本机工作台入口。若使用 `--port` 更改了端口，请用对应的 HTTP 地址打开。
+
 | 演示 | 待检文件 | 定向对比时的参考文件 | 预期现象 |
 |---|---|---|---|
 | 图片局部重合 | `query_poster.jpg` | `reference/reference_poster.jpg` | 待检图右侧出现匹配框 |
