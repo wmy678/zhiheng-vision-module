@@ -153,25 +153,23 @@ class VisualImageDetector:
         views = self.extractor.extract_multi_view_from_bgr(query_bgr)
         cand_map: Dict[str, Tuple[ReferenceMetaRecord, float, str]] = {}
         for v_name, vec in views.items():
-            for meta, sim in self.store.search(vec, top_k=top_k, extractor=self.extractor):
-                if meta.media_type != "image":
-                    continue
-                prev = cand_map.get(meta.source_id)
+            for meta, sim in self.store.search(vec, top_k=top_k, extractor=self.extractor, media_type="image"):
+                prev = cand_map.get(meta.sha256)
                 if prev is None or sim > prev[1]:
-                    cand_map[meta.source_id] = (meta, sim, v_name)
+                    cand_map[meta.sha256] = (meta, sim, v_name)
 
         ranked_cands = sorted(cand_map.values(), key=lambda x: -x[1])[:top_k]
 
         # 2. 对 Top-K 候选逐个做 ORB + RANSAC 几何验证（不盲信 Top-1 向量余弦分数）
         verified_boxes: List[BoundingBoxItem] = []
-        best_style_sim: Optional[float] = None
+        best_visual_similarity: Optional[float] = None
 
         for meta, sim, view_name in ranked_cands:
             if sim < self.recall_threshold:
                 continue
             ref_bgr = _imread_unicode(meta.file_path)
             if ref_bgr is None:
-                continue
+                raise ValueError(f"无法读取参考图片：{meta.title}")
 
             ok_geo, inliers, inlier_ratio, bbox_norm, geo_orient = verify_geometric_match(
                 query_bgr=query_bgr,
@@ -183,14 +181,14 @@ class VisualImageDetector:
 
             idx_str = f"{len(verified_boxes) + 1:02d}"
             combined_score = round(min(1.0, 0.5 * sim + 0.5 * min(1.0, inliers / 40.0)), 4)
-            best_style_sim = max(best_style_sim or 0.0, round(sim * 100.0, 1))
+            best_visual_similarity = max(best_visual_similarity or 0.0, round(min(1.0, sim) * 100.0, 1))
             att_level = "focus" if combined_score >= 0.78 else ("moderate" if combined_score >= 0.6 else "auxiliary")
-            orient_desc = "水平镜像视角" if (geo_orient == "hflip" or view_name == "hflip") else "正向视角"
+            orient_desc = "水平镜像视角" if geo_orient == "hflip" else "正向视角"
 
             verified_boxes.append(
                 BoundingBoxItem(
                     id=idx_str,
-                    dimension="色彩与画风",
+                    dimension="局部画面结构",
                     label=f"局部画面结构匹配（{orient_desc}）",
                     attention_level=att_level,  # type: ignore[arg-type]
                     score=combined_score,
@@ -211,16 +209,7 @@ class VisualImageDetector:
             )
 
         # 未实现维度明确为 None + not_implemented，不填假 0 分
-        axis_scores = ImageAxisScores(
-            color_style=best_style_sim,
-            dimension_status={
-                "character_design": "not_implemented",
-                "pose_composition": "not_implemented",
-                "color_style": "detected" if best_style_sim is not None else "detected",
-                "text_logo": "not_implemented",
-                "aigc_artifact_score": "not_implemented",
-            },
-        )
+        axis_scores = ImageAxisScores()
 
         if not verified_boxes:
             return ImageDetectionPayload(
@@ -248,6 +237,8 @@ class VisualImageDetector:
             mode=mode,  # type: ignore[arg-type]
             axis_scores=axis_scores,
             boxes=verified_boxes,
+            visual_match_similarity=best_visual_similarity,
+            analysis_tags=["疑似局部画面复用"],
             summary_note=(
                 f"在当前参考范围内共定位 {len(verified_boxes)} 处通过几何验证的相似区域；"
                 "其余未接入算法维度标注为“未检测”，所有结果仅供人工授权复核。"

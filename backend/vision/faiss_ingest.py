@@ -46,6 +46,7 @@ class VisualVectorStore:
 
         self.records: List[ReferenceMetaRecord] = []
         self._vectors: List[np.ndarray] = []
+        self._search_matrices: Dict[Optional[str], Tuple[np.ndarray, np.ndarray]] = {}
         self._existing_sha256: Set[str] = set()
         self.manifest: Optional[IndexManifest] = None
 
@@ -92,6 +93,7 @@ class VisualVectorStore:
         meta.vector_id = vector_id
         self.records.append(meta)
         self._vectors.append(vec[0])
+        self._search_matrices.clear()
         self._existing_sha256.add(meta.sha256)
         if self._faiss_index is not None:
             self._faiss_index.add(vec)
@@ -145,6 +147,7 @@ class VisualVectorStore:
         }
 
     def load(self, extractor: Optional[ImageFeatureExtractor] = None) -> int:
+        self._search_matrices.clear()
         self.records.clear()
         self._vectors.clear()
         self._existing_sha256.clear()
@@ -193,6 +196,7 @@ class VisualVectorStore:
         query_vector: np.ndarray,
         top_k: int = 5,
         extractor: Optional[ImageFeatureExtractor] = None,
+        media_type: Optional[Literal["image", "video"]] = None,
     ) -> List[Tuple[ReferenceMetaRecord, float]]:
         if extractor is not None:
             self.verify_extractor_compatibility(extractor)
@@ -200,8 +204,10 @@ class VisualVectorStore:
             return []
         q = query_vector.astype(np.float32).reshape(1, self.dim)
         k = min(top_k, len(self.records))
+        if k <= 0:
+            return []
 
-        if self._faiss_index is not None and self._faiss_index.ntotal > 0:
+        if media_type is None and self._faiss_index is not None and self._faiss_index.ntotal > 0:
             scores, indices = self._faiss_index.search(q, k)
             return [
                 (self.records[int(idx)], float(score))
@@ -209,10 +215,21 @@ class VisualVectorStore:
                 if idx >= 0
             ]
 
-        mat = np.vstack(self._vectors).astype(np.float32)
+        if media_type not in self._search_matrices:
+            ids = np.asarray(
+                [i for i, rec in enumerate(self.records) if media_type is None or rec.media_type == media_type],
+                dtype=np.intp,
+            )
+            if not len(ids):
+                return []
+            mat = np.stack([self._vectors[i] for i in ids])
+            self._search_matrices[media_type] = ids, mat
+        ids, mat = self._search_matrices[media_type]
         sims = (mat @ q.T).flatten()
-        top_idx = np.argsort(-sims)[:k]
-        return [(self.records[int(i)], float(sims[int(i)])) for i in top_idx]
+        k = min(k, len(ids))
+        candidates = np.argpartition(-sims, k - 1)[:k]
+        top_idx = candidates[np.lexsort((ids[candidates], -sims[candidates]))]
+        return [(self.records[int(ids[i])], float(sims[i])) for i in top_idx]
 
 
 def ingest_directory(
@@ -223,18 +240,21 @@ def ingest_directory(
     backend: str = "auto",
     sample_fps: float = 1.0,
     min_scene_diff: float = 0.06,
+    base_interval_sec: float = 3.0,
+    extractor: Optional[ImageFeatureExtractor] = None,
 ) -> Dict[str, object]:
     """
     批量扫描目录中的图片和视频并入库。
     - mode="incremental"（默认）：自动加载现有索引并按 SHA-256 跳过已入库文件，不覆盖旧数据。
     - mode="rebuild"：清空并重新构建全量索引。
     """
-    src_dir = Path(media_dir)
+    src_dir = Path(media_dir).resolve()
     if not src_dir.exists():
         raise FileNotFoundError(f"底库素材目录不存在: {src_dir}")
 
-    kf_root = Path(keyframes_dir) if keyframes_dir else (Path(index_dir) / "keyframes")
-    extractor = ImageFeatureExtractor(backend=backend)
+    kf_root = (Path(keyframes_dir) if keyframes_dir else Path(index_dir) / "keyframes").resolve()
+    if extractor is None:
+        extractor = ImageFeatureExtractor(backend=backend)
     store = VisualVectorStore(
         index_dir=index_dir,
         dim=extractor.dim,
@@ -267,7 +287,7 @@ def ingest_directory(
             rec = extractor.extract_file(file_path)
             meta = ReferenceMetaRecord(
                 vector_id=0,
-                source_id=f"img_{file_path.stem}",
+                source_id=f"img_{rec.sha256}",
                 media_type="image",
                 title=file_path.name,
                 file_path=str(file_path),
@@ -284,21 +304,23 @@ def ingest_directory(
         elif ext in VIDEO_EXTS:
             vid_res = extract_video_keyframes(
                 video_path=file_path,
-                output_dir=kf_root / file_path.stem,
+                output_dir=kf_root / file_hash,
                 sample_fps=sample_fps,
                 min_scene_diff=min_scene_diff,
+                base_interval_sec=base_interval_sec,
             )
             video_count += 1
             for kf in vid_res.sampled_frames:
                 frec = extractor.extract_file(kf.frame_path, item_id=f"{vid_res.video_id}_f{kf.frame_index}")
                 meta = ReferenceMetaRecord(
                     vector_id=0,
-                    source_id=f"vid_{vid_res.video_id}",
+                    source_id=f"vid_{file_hash}",
                     media_type="video",
                     title=file_path.name,
                     file_path=str(file_path),
                     sha256=vid_res.sha256,
                     frame_timestamp_sec=kf.timestamp_sec,
+                    frame_path=kf.frame_path,
                     phash=kf.phash,
                     model_name=frec.model_name,
                     model_weights=frec.model_weights,

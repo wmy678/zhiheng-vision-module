@@ -10,6 +10,7 @@
 from __future__ import annotations
 
 from pathlib import Path
+from math import ceil, isfinite
 from typing import List, Optional, Tuple
 
 import cv2
@@ -64,6 +65,8 @@ def extract_video_keyframes(
     - 只要画面发生明显运动或场景切换（综合差异 >= min_scene_diff），立即补帧。
     """
     vpath = Path(video_path)
+    if not isfinite(sample_fps) or sample_fps <= 0 or max_frames < 1:
+        raise ValueError("采样频率和帧数上限必须大于零。")
     if not vpath.exists():
         raise FileNotFoundError(f"视频文件不存在: {vpath}")
 
@@ -75,7 +78,7 @@ def extract_video_keyframes(
         raise ValueError(f"无法打开视频文件: {vpath}")
 
     fps = float(cap.get(cv2.CAP_PROP_FPS) or 25.0)
-    if fps <= 0:
+    if not isfinite(fps) or fps <= 0:
         fps = 25.0
     total_frames = int(cap.get(cv2.CAP_PROP_FRAME_COUNT) or 0)
     width = int(cap.get(cv2.CAP_PROP_FRAME_WIDTH) or 0)
@@ -87,11 +90,14 @@ def extract_video_keyframes(
     if duration_sec > 0 and max_frames > 0:
         max_sustainable_fps = (max_frames * 0.8) / duration_sec
         if effective_fps > max_sustainable_fps:
-            effective_fps = max(0.05, max_sustainable_fps)
+            effective_fps = max_sustainable_fps
         min_base_interval = duration_sec / max(1, int(max_frames * 0.5))
-        base_interval_sec = max(base_interval_sec, min_base_interval)
+        if base_interval_sec > 0:
+            base_interval_sec = max(base_interval_sec, min_base_interval)
 
     step = max(1, int(round(fps / effective_fps)))
+    if total_frames > 0:
+        step = max(step, ceil(total_frames / max_frames))
     vid = video_id or vpath.stem
 
     sampled: List[VideoFrameItem] = []
@@ -118,8 +124,9 @@ def extract_video_keyframes(
                     frame_name = f"{vid}_f{frame_idx:06d}_{ts:07.2f}s.jpg"
                     frame_file = out_dir / frame_name
                     ok_enc, buf = cv2.imencode(".jpg", frame, [int(cv2.IMWRITE_JPEG_QUALITY), 90])
-                    if ok_enc:
-                        buf.tofile(str(frame_file))
+                    if not ok_enc:
+                        raise ValueError(f"无法编码关键帧：{frame_idx}")
+                    buf.tofile(str(frame_file))
 
                     sampled.append(
                         VideoFrameItem(
@@ -140,6 +147,8 @@ def extract_video_keyframes(
     finally:
         cap.release()
 
+    if not sampled:
+        raise ValueError("视频没有可解码的画面。")
     if duration_sec == 0.0 and frame_idx > 0:
         duration_sec = round(frame_idx / fps, 3)
         total_frames = frame_idx

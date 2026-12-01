@@ -1,0 +1,52 @@
+{
+  "task_id": "9ad338eec4404c389d149d832152cbce",
+  "status": "completed",
+  "error_message": null,
+  "file_name": "query_poster.jpg",
+  "reference_scope": "用户提供的参考图片",
+  "model_signature": "fallback_cv:hsv128+grad256+dct128:cv2-256x256-v1:dim512",
+  "image_width": 960,
+  "image_height": 540,
+  "mode": "targeted_compare",
+  "axis_scores": {
+    "character_design": null,
+    "pose_composition": null,
+    "color_style": null,
+    "text_logo": null,
+    "aigc_artifact_score": null,
+    "watermark_logo_detected": null,
+    "dimension_status": {
+      "character_design": "not_implemented",
+      "pose_composition": "not_implemented",
+      "color_style": "not_implemented",
+      "text_logo": "not_implemented",
+      "aigc_artifact_score": "not_implemented"
+    }
+  },
+  "boxes": [
+    {
+      "id": "01",
+      "dimension": "局部画面结构",
+      "label": "局部画面结构匹配（水平镜像视角）",
+      "attention_level": "focus",
+      "score": 0.8599,
+      "bbox_norm": [
+        0.4606,
+        0.2122,
+        0.9227,
+        0.8004
+      ],
+      "location_desc": "画面右侧中段区域（约占画幅 27%）",
+      "fact_description": "在水平镜像视角下与底库参考图《reference_poster.jpg》完成局部特征对齐，RANSAC 几何验证通过（490 个一致内点，内点率 93%）。",
+      "source_ref": "reference_poster.jpg (ID: img_e6507d9df45b495a540abc44b1cd9d2c3a88730d3085334ba5190c157e6dabe1)",
+      "evidence_note": "向量余弦相似度 0.720（召回视角: center_crop），局部关键点几何验证通过；结果仅反映画面结构重合，需人工核验授权状态。",
+      "geometric_inliers": 490,
+      "reviewed": false
+    }
+  ],
+  "analysis_tags": [
+    "疑似局部画面复用"
+  ],
+  "visual_match_similarity": 72.0,
+  "summary_note": "在当前参考范围内共定位 1 处通过几何验证的相似区域；其余未接入算法维度标注为“未检测”，所有结果仅供人工授权复核。"
+}

@@ -18,11 +18,13 @@
     "dimension_status": {
       "character_design": "not_implemented",
       "pose_composition": "not_implemented",
-      "color_style": "detected",
+      "color_style": "not_implemented",
       "text_logo": "not_implemented",
       "aigc_artifact_score": "not_implemented"
     }
   },
   "boxes": [],
+  "analysis_tags": [],
+  "visual_match_similarity": null,
   "summary_note": "当前参考范围内未发现通过几何验证的匹配区域（未检出不代表不存在库外来源风险）。"
 }

@@ -1,0 +1,55 @@
+{
+  "task_id": "3ee59ccec1564116af92d27ad93dc5fd",
+  "status": "completed",
+  "error_message": null,
+  "file_name": "query_clip.webm",
+  "reference_scope": "用户提供的参考视频",
+  "model_signature": "fallback_cv:hsv128+grad256+dct128:cv2-256x256-v1:dim512",
+  "duration_sec": 3.5,
+  "mode": "targeted_compare",
+  "axis_scores": {
+    "direct_footage_reuse": 99.9,
+    "character_visual": null,
+    "dialogue_transcript": null,
+    "voiceprint_match": null,
+    "story_plot": null,
+    "ai_face_swap_confidence": null,
+    "av_sync_consistency": null,
+    "dimension_status": {
+      "direct_footage_reuse": "detected",
+      "character_visual": "not_implemented",
+      "dialogue_transcript": "not_implemented",
+      "voiceprint_match": "not_implemented",
+      "story_plot": "not_implemented",
+      "ai_face_swap_confidence": "not_implemented",
+      "av_sync_consistency": "not_implemented"
+    }
+  },
+  "segments": [
+    {
+      "id": "01",
+      "track": "visual_reuse",
+      "dimension": "画面直接搬运",
+      "start_sec": 1.0,
+      "end_sec": 2.5,
+      "attention_level": "focus",
+      "score": 0.999,
+      "label": "疑似视频画面复用",
+      "transform_hint": "水平镜像",
+      "fact_description": "4 个相邻采样时点通过局部几何验证，参考视频时间顺序一致。",
+      "source_ref": "reference_clip.webm (ID: vid_e32ef9953d89da20863e070ab47b307d8175ae1695c6c1e4210b92f5ffcbd6e7)",
+      "keyframe_time_sec": 1.0,
+      "reference_start_sec": 0.5,
+      "reference_end_sec": 2.0,
+      "matched_frames": 4,
+      "evidence_note": "时间段端点对应通过验证的采样时点。核验原片可进一步确认复用范围。",
+      "reviewed": false
+    }
+  ],
+  "analysis_tags": [
+    "疑似视频画面复用"
+  ],
+  "sampled_frame_count": 7,
+  "coverage_end_sec": 3.0,
+  "summary_note": "已输出经采样帧验证的画面复用线索。"
+}

@@ -51,12 +51,12 @@ export default function VideoTimelineMarkers({
   const activeVideoRef = externalVideoRef || internalVideoRef;
 
   const [internalTime, setInternalTime] = useState(0);
-  const [mediaDuration, setMediaDuration] = useState(durationSec);
+  const [mediaDuration, setMediaDuration] = useState(null);
   const [filterLevel, setFilterLevel] = useState("all");
   const [hoveredSeg, setHoveredSeg] = useState(null);
 
   const currentTime = controlledTime !== undefined ? controlledTime : internalTime;
-  const safeDuration = Math.max(mediaDuration || durationSec, 1);
+  const safeDuration = Math.max(mediaDuration || durationSec, 0.001);
   const playheadPct = Math.min(100, Math.max(0, (currentTime / safeDuration) * 100));
 
   useEffect(() => {
@@ -64,13 +64,16 @@ export default function VideoTimelineMarkers({
     if (!el) return undefined;
     const onTimeUpdate = () => setInternalTime(el.currentTime || 0);
     const onLoadedMeta = () => {
-      if (el.duration && Number.isFinite(el.duration)) setMediaDuration(el.duration);
+      setMediaDuration(Number.isFinite(el.duration) && el.duration > 0 ? el.duration : null);
     };
     el.addEventListener("timeupdate", onTimeUpdate);
     el.addEventListener("loadedmetadata", onLoadedMeta);
+    el.addEventListener("emptied", onLoadedMeta);
+    onLoadedMeta();
     return () => {
       el.removeEventListener("timeupdate", onTimeUpdate);
       el.removeEventListener("loadedmetadata", onLoadedMeta);
+      el.removeEventListener("emptied", onLoadedMeta);
     };
   }, [activeVideoRef, videoUrl]);
 
@@ -103,6 +106,9 @@ export default function VideoTimelineMarkers({
           视频检测失败：{errorMessage || "视频解码或抽帧异常（不代表无风险）"}
         </div>
       );
+    }
+    if (status === "partial") {
+      return <div className="zh-state-banner zh-state-partial">部分维度已完成，以下为可复核片段。</div>;
     }
     if (status === "no_match" || (status === "completed" && segments.length === 0)) {
       return (
@@ -148,7 +154,7 @@ export default function VideoTimelineMarkers({
 
       {videoUrl && (
         <video
-          ref={internalVideoRef}
+          ref={activeVideoRef}
           src={videoUrl}
           controls
           className="zh-real-video"
@@ -178,7 +184,7 @@ export default function VideoTimelineMarkers({
                   <div className="zh-timeline-track" onClick={handleTrackClick}>
                     {trackSegs.map((seg) => {
                       const leftPct = (seg.start_sec / safeDuration) * 100;
-                      const widthPct = Math.max(2, ((seg.end_sec - seg.start_sec) / safeDuration) * 100);
+                      const widthPct = Math.min(100 - leftPct, ((seg.end_sec - seg.start_sec) / safeDuration) * 100);
                       const meta = ATTENTION_META[seg.attention_level] || ATTENTION_META.auxiliary;
                       const isSelected = selectedId === seg.id;
 

@@ -162,6 +162,8 @@ class ImageDetectionPayload(CompatModel):
     mode: CompareMode = "smart_check"
     axis_scores: Optional[ImageAxisScores] = None
     boxes: List[BoundingBoxItem] = Field(default_factory=list)
+    analysis_tags: List[str] = Field(default_factory=list)
+    visual_match_similarity: Optional[float] = Field(None, ge=0.0, le=100.0)
     summary_note: str = ""
 
 
@@ -178,6 +180,9 @@ class VideoSegmentItem(CompatModel):
     fact_description: str
     source_ref: Optional[str] = None
     keyframe_time_sec: Optional[float] = Field(None, ge=0.0)
+    reference_start_sec: Optional[float] = Field(None, ge=0.0)
+    reference_end_sec: Optional[float] = Field(None, ge=0.0)
+    matched_frames: Optional[int] = Field(None, ge=2)
     evidence_note: str = ""
     reviewed: bool = False
 
@@ -207,6 +212,9 @@ class VideoDetectionPayload(CompatModel):
     mode: CompareMode = "smart_check"
     axis_scores: Optional[VideoAxisScores] = None
     segments: List[VideoSegmentItem] = Field(default_factory=list)
+    analysis_tags: List[str] = Field(default_factory=list)
+    sampled_frame_count: Optional[int] = Field(None, ge=0)
+    coverage_end_sec: Optional[float] = Field(None, ge=0.0)
     summary_note: str = ""
 
     if PYDANTIC_V2:
@@ -236,6 +244,7 @@ class ReferenceMetaRecord(CompatModel):
     file_path: str
     sha256: str
     frame_timestamp_sec: Optional[float] = None
+    frame_path: Optional[str] = None
     phash: str
     author: str = "未填写"
     license_status: str = "待核验"

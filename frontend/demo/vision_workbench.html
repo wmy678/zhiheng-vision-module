@@ -1,0 +1,170 @@
+<!doctype html>
+<html lang="zh-CN">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>知衡 · 视觉比对工作台</title>
+<style>
+  :root{color-scheme:light;font:16px/1.55 "Segoe UI","Microsoft YaHei",sans-serif;color:#172743;background:#f2f5fa}
+  *{box-sizing:border-box} body{margin:0} header{background:#fff;border-bottom:1px solid #dce4ef}
+  header div,main{max-width:1230px;margin:auto;padding:20px 26px}
+  header strong{background:#214cc9;color:white;padding:6px 10px;border-radius:7px;margin-right:12px}
+  h1{font-size:30px;margin:0 0 16px} h2{font-size:19px;margin:0 0 12px}
+  .panel{background:#fff;border:1px solid #dce4ef;border-radius:12px;padding:18px;margin-bottom:16px}
+  form{display:flex;align-items:flex-end;gap:16px;flex-wrap:wrap} label{display:grid;gap:4px;font-size:14px}
+  select,input,button{font:inherit} select,input{padding:7px;border:1px solid #aebdd4;border-radius:5px;max-width:270px}
+  button{cursor:pointer;border:1px solid #aebdd4;border-radius:6px;background:#fff;color:inherit;padding:6px 10px}
+  button.primary{background:#214cc9;color:#fff;border-color:#214cc9} button:disabled{opacity:.55;cursor:default}
+  [hidden]{display:none!important} .muted{color:#465873} #status{margin:0;min-height:1.55em;overflow-wrap:anywhere}
+  .result{display:grid;grid-template-columns:minmax(0,1.5fr) minmax(260px,1fr);gap:16px}
+  .media{display:flex;gap:12px;align-items:flex-start}.media>*{min-width:0;flex:1}
+  figure{margin:0} figcaption{font-size:13px;margin-bottom:6px} .stage{position:relative}
+  img,video{display:block;width:100%;border-radius:5px;background:#e8eef9}
+  .box{position:absolute;padding:0;border:2px solid #ed6a39;border-radius:2px;background:transparent;color:white}
+  .box span{position:absolute;left:0;top:0;background:#a93511;padding:0 4px}
+  [aria-pressed=true]{outline:2px solid #1a4fd3;outline-offset:2px}
+  .track{position:relative;height:34px;background:#e8eef9;border-radius:6px;margin-top:12px}
+  .segment{position:absolute;top:4px;height:26px;padding:0;border:0;background:#214cc9;color:white}
+  .playhead{position:absolute;top:0;bottom:0;width:2px;background:#bf321c;pointer-events:none}
+  .entry{display:block;width:100%;text-align:left;margin:0 0 8px;overflow-wrap:anywhere}
+  .entry strong,.entry small{display:block} #scope,#tags{overflow-wrap:anywhere}
+  @media(max-width:780px){.result{grid-template-columns:1fr}.media{display:block}.media figure+figure{margin-top:10px}}
+</style>
+<header><div><strong>知</strong>知衡 · AIGC 内容版权比对</div></header>
+<main>
+  <h1>视觉比对工作台</h1>
+  <form class="panel" id="compare">
+    <label>检测模式<select name="mode" id="mode">
+      <option value="targeted_compare">定向对比</option><option value="smart_check">智能自查</option>
+    </select></label>
+    <label>待检图片或视频<input type="file" id="query" name="query" accept="image/*,video/*,.mkv" required></label>
+    <label id="ref-field">参考文件<input type="file" id="reference" name="reference" accept="image/*,video/*,.mkv" required></label>
+    <button class="primary" id="run" type="submit">开始比对</button>
+  </form>
+  <div class="panel" role="status" aria-live="polite">
+    <p id="status">选取同一模态的两个文件后开始比对。</p>
+    <div class="muted" id="scope"></div>
+    <div id="tags"></div>
+  </div>
+  <section class="result" id="result" hidden>
+    <div class="panel"><h2>标记研判</h2><div class="media" id="media"></div>
+      <div id="track" class="track" aria-label="画面复用时间轴" hidden></div>
+      <div id="coverage" class="muted"></div>
+    </div>
+    <div class="panel"><h2>比对依据</h2><div id="evidence"></div>
+      <p class="muted" id="dimensions"></p><button type="button" id="download">下载结果 JSON</button>
+    </div>
+  </section>
+</main>
+<script>
+  const el = id => document.getElementById(id);
+  const node = (tag, text, className) => Object.assign(document.createElement(tag), {textContent:text || "", className:className || ""});
+  let urls = [];
+  let result;
+  const formatTime = value => Number(value).toFixed(2) + " 秒";
+  function reset() {
+    el("result").hidden = true;
+    for (const id of ["media","track","evidence","scope","tags","coverage","dimensions"]) el(id).replaceChildren();
+    el("track").hidden = true;
+    for (const url of urls) URL.revokeObjectURL(url);
+    urls = [];
+  }
+  function mediaFigure(file, video, title) {
+    const figure = node("figure");
+    const stage = node("div", "", "stage");
+    const media = node(video ? "video" : "img");
+    const url = URL.createObjectURL(file);
+    urls.push(url);
+    media.src = url;
+    if (video) { media.controls = true; media.preload = "metadata"; }
+    else media.alt = title;
+    stage.append(media);
+    figure.append(node("figcaption", title), stage);
+    el("media").append(figure);
+    return {media,stage};
+  }
+  function render(data, query, reference) {
+    result = data;
+    el("status").textContent = data.error_message || data.summary_note;
+    el("scope").textContent = data.file_name + " · " + data.reference_scope;
+    el("tags").textContent = data.analysis_tags.join(" · ");
+    if (data.status === "failed") return;
+    const video = Array.isArray(data.segments);
+    const items = video ? data.segments : data.boxes;
+    const view = mediaFigure(query, video, "待检素材");
+    const ref = reference ? mediaFigure(reference, video, "参考素材") : null;
+    el("result").hidden = false;
+    if (video) {
+      el("track").hidden = false;
+      const marker = node("div", "", "playhead");
+      el("track").append(marker);
+      view.media.addEventListener("timeupdate", () => marker.style.left = Math.min(100, view.media.currentTime / data.duration_sec * 100) + "%");
+      el("coverage").textContent = "比较了 " + data.sampled_frame_count + " 个采样时点 · 最后一个采样时点 " + formatTime(data.coverage_end_sec);
+    }
+    el("dimensions").textContent = video ? "本次检测画面复用。人物、音频、剧情和 AI 换脸未检测。" :
+      "本次检测局部画面重合。角色、动作、画风、文字 Logo 和生成痕迹未单独检测。";
+    if (!items.length) el("evidence").append(node("p", "当前参考范围内没有可展示的匹配证据。", "muted"));
+    for (const item of items) {
+      const mark = node("button", "", video ? "segment" : "box");
+      const entry = node("button", "", "entry");
+      mark.type = entry.type = "button";
+      mark.setAttribute("aria-label", "定位证据 " + item.id);
+      entry.append(node("strong", item.id + " · " + item.label), node("small", item.source_ref),
+        node("small", item.fact_description), node("small", item.evidence_note));
+      const choose = () => {
+        for (const control of el("result").querySelectorAll("[aria-pressed]")) control.setAttribute("aria-pressed", "false");
+        mark.setAttribute("aria-pressed", "true");
+        entry.setAttribute("aria-pressed", "true");
+        if (video) {
+          view.media.currentTime = item.start_sec;
+          if (ref) ref.media.currentTime = item.reference_start_sec;
+        }
+      };
+      for (const button of [mark,entry]) {
+        button.setAttribute("aria-pressed", "false");
+        button.addEventListener("click", choose);
+      }
+      mark.append(node("span", item.id));
+      if (video) {
+        mark.style.left = item.start_sec / data.duration_sec * 100 + "%";
+        mark.style.width = (item.end_sec - item.start_sec) / data.duration_sec * 100 + "%";
+        entry.append(node("small", formatTime(item.start_sec) + " – " + formatTime(item.end_sec)));
+        el("track").append(mark);
+      } else {
+        const [x1,y1,x2,y2] = item.bbox_norm;
+        Object.assign(mark.style,{left:x1*100+"%",top:y1*100+"%",width:(x2-x1)*100+"%",height:(y2-y1)*100+"%"});
+        view.stage.append(mark);
+      }
+      el("evidence").append(entry);
+    }
+  }
+  el("mode").addEventListener("change", () => {
+    const targeted = el("mode").value === "targeted_compare";
+    el("ref-field").hidden = !targeted;
+    el("reference").required = targeted;
+    el("reference").disabled = !targeted;
+  });
+  el("compare").addEventListener("submit", async event => {
+    event.preventDefault();
+    reset();
+    const body = new FormData(event.currentTarget);
+    el("run").disabled = true;
+    el("status").textContent = "正在比对，请稍候…";
+    try {
+      const response = await fetch("/api/vision/compare", {method:"POST",body});
+      const data = await response.json();
+      if (!response.ok) throw Error(typeof data.detail === "string" ? data.detail : "请检查上传文件和检测模式。");
+      render(data, body.get("query"), body.get("reference"));
+    } catch (error) {
+      el("status").textContent = "检测失败。 " + error.message;
+    } finally { el("run").disabled = false; }
+  });
+  el("download").addEventListener("click", () => {
+    const link = node("a");
+    const url = URL.createObjectURL(new Blob([JSON.stringify(result,null,2)], {type:"application/json"}));
+    link.href = url;
+    link.download = result.task_id + ".json";
+    link.click();
+    setTimeout(() => URL.revokeObjectURL(url), 1000);
+  });
+</script>
+</html>

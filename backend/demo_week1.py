@@ -108,7 +108,7 @@ def _test_schema_validations() -> None:
 
 def main() -> None:
     root = Path(__file__).resolve().parent
-    demo_dir = root / "demo_workspace"
+    demo_dir = root / "demo_workspace" / "week1"
     if demo_dir.exists():
         shutil.rmtree(demo_dir)
     batch_a = demo_dir / "batch_a"
